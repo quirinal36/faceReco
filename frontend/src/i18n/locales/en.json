@@ -4,20 +4,35 @@
     "loading": "Loading..."
   },
   "auth": {
-    "title": "Local access required",
+    "title": "Attendance terminal sign-in",
     "description": "Enter the operator or device credential provided by your administrator.",
-    "credential": "Access credential",
+    "credential": "Access credential / local app PIN",
     "validating": "Verifying...",
     "signIn": "Continue",
     "signOut": "Sign out",
     "sessionNotice": "The credential is kept only for this browser session and is cleared when you sign out.",
     "errors": {
       "invalid": "That credential is not valid.",
-      "unavailable": "The local service could not verify the credential. Please try again."
+      "unavailable": "The local service could not verify the credential. Please try again.",
+      "rateLimited": "Too many sign-in attempts. Try again in 30 seconds.",
+      "notConfigured": "Teacher sign-in is unavailable because the Edu Manager settings (.env) are empty."
     },
     "roles": {
       "operator": "Operator",
       "device": "Device"
+    },
+    "tokenTab": "Access token / PIN",
+    "signedInAs": "{{name}} ({{role}})",
+    "teacher": {
+      "tab": "Teacher sign-in",
+      "description": "Sign in with your Edu Manager account. Students and attendance are read with your own permissions.",
+      "email": "Email",
+      "password": "Password"
+    },
+    "staffRoles": {
+      "admin": "Admin",
+      "staff": "Staff",
+      "teacher": "Teacher"
     }
   },
   "nav": {
@@ -25,7 +40,10 @@
     "register": "Face Registration",
     "faceList": "Face List",
     "attendance": "Attendance",
-    "liveness": "Liveness Check"
+    "liveness": "Liveness Check",
+    "students": "Students",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu"
   },
   "dashboard": {
     "title": "Real-time Camera Monitoring",
@@ -40,6 +58,7 @@
     },
     "error": "Cannot load camera stream. Please make sure the backend server is running.",
     "retry": "Retry",
+    "reconnecting": "Camera connection lost. Reconnecting automatically…",
     "info": {
       "title": "System Information",
       "description": "If the real-time camera feed is not displayed, make sure the backend server is running.",
@@ -55,6 +74,60 @@
       "title": "Demo mode:",
       "description": "This checks the Electron window and local camera permission only. Face detection, recognition, and registration APIs will be enabled after the CUDA backend build finishes.",
       "cameraError": "Cannot access the local camera. Check the operating system camera permission."
+    },
+    "roster": {
+      "title": "Today's roster",
+      "checkedIn": "Checked in {{count}}",
+      "notYet": "Not yet {{count}}",
+      "waiting": "Waiting",
+      "empty": "No students are scheduled today",
+      "error": "Could not load today's roster. Check your Edu Manager sign-in.",
+      "registerFace": "Enroll face",
+      "source": {
+        "face": "face",
+        "kiosk": "kiosk",
+        "manual": "manual"
+      }
+    },
+    "checkins": {
+      "title": "Recent face check-ins",
+      "empty": "No check-ins processed yet",
+      "outcome": {
+        "recorded": "Checked in",
+        "duplicate": "Already in",
+        "failed": "Send failed",
+        "unmapped": "No student linked",
+        "clockedIn": "Clocked in"
+      }
+    },
+    "kiosk": {
+      "idleTitle": "Come closer to the camera.",
+      "idleBody": "We'll recognize your face and check you in.",
+      "hello": "Hello, {{name}}!",
+      "ask": {
+        "student": "Shall we check you in?",
+        "teacher": "Shall we clock you in?"
+      },
+      "confirm": "OK",
+      "submitting": "Saving...",
+      "done": {
+        "student": "You're checked in.",
+        "teacher": "You're clocked in."
+      },
+      "doneHint": "Have a great day!",
+      "already": {
+        "student": "You're already checked in today.",
+        "teacher": "You're already clocked in today."
+      },
+      "unmapped": "You're not linked to the class list yet. Please tell your teacher.",
+      "failed": "We couldn't save that.",
+      "failedHint": "Try again in a moment or tell your teacher.",
+      "register": {
+        "title": "We don't recognize your face yet.",
+        "ask": "Would you like to go register your face?",
+        "yes": "Yes",
+        "no": "No"
+      }
     }
   },
   "registration": {
@@ -79,18 +152,28 @@
       "title": "Registration Steps",
       "camera": "Start Camera",
       "capture": "Capture Face",
-      "name": "Enter Name",
+      "name": "Select student",
       "complete": "Registration Complete"
     },
     "info": {
       "title": "Registration Information",
-      "description": "Please enter the registrant's information"
+      "description": "Choose the student to link this face to"
     },
     "messages": {
       "success": "Registration complete!",
       "starting": "Starting new registration",
       "enterName": "Please enter a name",
-      "captureFirst": "Please capture a photo"
+      "captureFirst": "Please capture a photo",
+      "selectStudent": "Please select a student",
+      "studentsUnavailable": "Could not load students. Check your Edu Manager sign-in."
+    },
+    "student": {
+      "search": "Find student",
+      "searchPlaceholder": "Name · school · grade",
+      "label": "Student (Edu Manager)",
+      "loading": "Loading students...",
+      "alreadyRegistered": "Already enrolled ({{count}} samples) · this capture is added as a sample",
+      "notRegistered": "No face enrolled"
     }
   },
   "faceList": {
@@ -223,5 +306,40 @@
     "confirm": "Confirm",
     "yes": "Yes",
     "no": "No"
+  },
+  "students": {
+    "title": "Students",
+    "subtitle": "Active Edu Manager students and their face enrollment on this device",
+    "summary": {
+      "total": "Active students",
+      "registered": "Faces enrolled"
+    },
+    "searchPlaceholder": "Search name, school, grade, attendance no.",
+    "filters": {
+      "all": "All",
+      "registered": "Enrolled",
+      "unregistered": "Not enrolled"
+    },
+    "refresh": "Refresh",
+    "loading": "Loading students...",
+    "empty": "No students match",
+    "columns": {
+      "name": "Name",
+      "school": "School · Grade",
+      "face": "Face",
+      "actions": ""
+    },
+    "face": {
+      "registered": "Enrolled · {{count}} samples",
+      "none": "Not enrolled"
+    },
+    "actions": {
+      "register": "Enroll face",
+      "addSample": "Add sample"
+    },
+    "errors": {
+      "unavailable": "Edu Manager is unreachable. Check that you are signed in as a teacher and online.",
+      "failed": "Could not load students."
+    }
   }
 }

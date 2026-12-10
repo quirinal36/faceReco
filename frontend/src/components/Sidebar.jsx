@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AUTH_ROLES } from '../auth/session';
@@ -6,6 +7,16 @@ import useAuth from '../auth/useAuth';
 function Sidebar({ isOpen, onClose }) {
   const { t } = useTranslation();
   const { role } = useAuth();
+
+  // Esc 로도 메뉴를 닫는다.
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   const navItems = [
     {
@@ -24,6 +35,26 @@ function Sidebar({ isOpen, onClose }) {
             strokeLinejoin="round"
             strokeWidth={2}
             d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"
+          />
+        </svg>
+      ),
+    },
+    {
+      path: '/students',
+      name: t('nav.students'),
+      roles: [AUTH_ROLES.OPERATOR],
+      icon: (
+        <svg
+          className="w-5 h-5"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={2}
+            d="M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.422A12.083 12.083 0 0121 12.5c0 2.1-.54 4.07-1.48 5.78M12 14v7m0-7L5.84 10.578A12.083 12.083 0 003 12.5c0 2.1.54 4.07 1.48 5.78"
           />
         </svg>
       ),
@@ -112,27 +143,32 @@ function Sidebar({ isOpen, onClose }) {
 
   return (
     <>
-      {/* 모바일 오버레이 배경 */}
+      {/* 메뉴가 열렸을 때 뒤 배경. 누르면 닫힌다. */}
       {isOpen && (
         <div
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
+          data-testid="sidebar-backdrop"
+          className="fixed inset-0 bg-black/50 z-40"
           onClick={onClose}
         />
       )}
 
       {/* 사이드바 */}
+      {/* 평소에는 접혀 있고, 헤더의 메뉴 버튼을 눌렀을 때만 나온다. */}
       <aside
+        id="app-sidebar"
+        aria-hidden={!isOpen}
+        inert={!isOpen}
         className={`
           fixed top-0 left-0 z-50 h-full w-64 bg-white shadow-lg transform transition-transform duration-200 ease-in-out
-          lg:relative lg:translate-x-0 lg:shadow-sm lg:z-auto
           ${isOpen ? 'translate-x-0' : '-translate-x-full'}
         `}
       >
-        {/* 모바일: 사이드바 헤더 (닫기 버튼) */}
-        <div className="flex items-center justify-between p-4 border-b lg:hidden">
+        <div className="flex items-center justify-between p-4 border-b">
           <span className="font-semibold text-gray-800">{t('app.title')}</span>
           <button
+            type="button"
             onClick={onClose}
+            aria-label={t('nav.closeMenu')}
             className="p-2 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

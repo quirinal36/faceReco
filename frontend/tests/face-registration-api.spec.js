@@ -73,7 +73,6 @@ test.describe('얼굴 등록 API 통합', () => {
     await page.keyboard.press('Space');
     await expect(page.locator('img[alt="Captured"]')).toBeVisible({ timeout: 2000 });
     await page.locator('select#student').selectOption('student-1');
-    await page.locator('select#enrollment').selectOption('enrollment-1');
 
     // 등록 버튼 클릭
     await page.locator('button:has-text("얼굴 등록")').click();
@@ -104,7 +103,6 @@ test.describe('얼굴 등록 API 통합', () => {
     await page.keyboard.press('Space');
     await expect(page.locator('img[alt="Captured"]')).toBeVisible({ timeout: 2000 });
     await page.locator('select#student').selectOption('student-1');
-    await page.locator('select#enrollment').selectOption('enrollment-1');
 
     // 등록 버튼 클릭
     await page.locator('button:has-text("얼굴 등록")').click();
@@ -132,7 +130,7 @@ test.describe('얼굴 등록 API 통합', () => {
     await expect(page.locator('video')).toBeVisible({ timeout: 3000 });
     await page.keyboard.press('Space');
     await expect(page.locator('img[alt="Captured"]')).toBeVisible({ timeout: 2000 });
-    await page.locator('input#name').fill('테스트 사용자');
+    await page.locator('select#student').selectOption('student-1');
 
     // 등록 버튼 클릭
     await page.locator('button:has-text("얼굴 등록")').click();
@@ -166,7 +164,7 @@ test.describe('얼굴 등록 API 통합', () => {
     await expect(page.locator('video')).toBeVisible({ timeout: 3000 });
     await page.keyboard.press('Space');
     await expect(page.locator('img[alt="Captured"]')).toBeVisible({ timeout: 2000 });
-    await page.locator('input#name').fill('홍길동');
+    await page.locator('select#student').selectOption('student-1');
     await page.locator('button:has-text("얼굴 등록")').click();
 
     // 성공 메시지 대기
@@ -177,10 +175,15 @@ test.describe('얼굴 등록 API 통합', () => {
     expect(capturedRequest.method()).toBe('POST');
     expect(capturedRequest.url()).toContain('/api/face/register');
 
-    // FormData 검증 (헤더 확인)
+    // FormData 검증 (헤더 + 본문: 학생 ID만 보내고 이름은 보내지 않음)
     const headers = capturedRequest.headers();
     expect(headers['content-type']).toContain('multipart/form-data');
     expect(headers.authorization).toBe(`Bearer ${SYNTHETIC_OPERATOR_TOKEN}`);
+    const body = capturedRequest.postData() || '';
+    expect(body).toContain('name="student_id"');
+    expect(body).toContain('student-1');
+    expect(body).not.toContain('name="name"');
+    expect(body).not.toContain('name="enrollment_id"');
   });
 
   test('로딩 상태 확인', async ({ page }) => {
@@ -206,7 +209,7 @@ test.describe('얼굴 등록 API 통합', () => {
     await expect(page.locator('video')).toBeVisible({ timeout: 3000 });
     await page.keyboard.press('Space');
     await expect(page.locator('img[alt="Captured"]')).toBeVisible({ timeout: 2000 });
-    await page.locator('input#name').fill('테스트');
+    await page.locator('select#student').selectOption('student-1');
 
     // 등록 버튼 클릭
     await page.locator('button:has-text("얼굴 등록")').click();

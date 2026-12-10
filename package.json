@@ -8,7 +8,7 @@
     "backend": "cd backend && python server.py",
     "frontend": "cd frontend && npm run dev",
     "frontend:demo": "cd frontend && npm run dev -- --host 127.0.0.1",
-    "electron": "npm run build && env -u ELECTRON_RUN_AS_NODE electron --no-sandbox .",
+    "electron": "npm run build && node electron/launch.cjs",
     "demo:electron": "npm run electron -- --demo",
     "install-all": "cd frontend && npm install",
     "build": "cd frontend && npm run build",

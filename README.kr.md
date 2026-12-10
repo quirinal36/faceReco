@@ -276,8 +276,12 @@ export FACERECO_CORS_ORIGINS="https://127.0.0.1:5173"
 관리되는 서비스는 보호된 `FACERECO_OPERATOR_TOKEN_FILE`과
 `FACERECO_DEVICE_TOKEN_FILE`을 사용하세요. `operator`는 얼굴 등록·목록·삭제,
 카메라와 출석 관리를 수행하고, 단일 로컬 `device` 인증정보는 liveness 작업만
-수행합니다. 브라우저는 인증정보 하나를 입력받아 `/api/auth/whoami`로 역할을
-확인한 뒤 현재 tab의 session storage에만 보관합니다.
+수행합니다. 브라우저 로그인 화면은 두 가지입니다. **선생님 로그인**(기본)은
+Edu Manager 이메일/비밀번호를 `/api/auth/login`에 보내 `operator` 권한의 로컬
+세션을 받고, **접근 토큰/PIN** 탭은 위 인증정보를 `/api/auth/whoami`로 확인합니다.
+어느 쪽이든 현재 tab의 session storage에만 보관합니다. 선생님 로그인에는
+`.env`의 `EDU_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` / `EDU_ORG_ID`가 필요합니다
+([docs/API_GUIDE.md](./docs/API_GUIDE.md) 참고).
 
 Bearer token을 URL이나 Vite `VITE_*` 변수에 넣지 마세요. 저장소의
 [`.env.example`](./.env.example)은 의도적으로 유효하지 않은 placeholder이며

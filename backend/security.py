@@ -41,10 +41,16 @@ class Role(str, Enum):
 
 @dataclass(frozen=True)
 class Principal:
-    """Authenticated caller."""
+    """Authenticated caller.
+
+    ``session_token`` is set only for teacher sessions created through
+    ``POST /api/auth/login``; static operator/device credentials leave it None.
+    """
 
     role: Role
     subject: str
+    session_token: Optional[str] = None
+    display_name: Optional[str] = None
 
 
 class AccessPolicy(str, Enum):
@@ -76,6 +82,23 @@ _POLICY_RULES: Sequence[Tuple[FrozenSet[str], Pattern[str], AccessPolicy]] = (
         frozenset({"GET"}),
         re.compile(r"^/api/auth/whoami$"),
         AccessPolicy.AUTHENTICATED,
+    ),
+    # Teacher sign-in exchanges Edu Manager credentials for a local session.
+    # It is the only unauthenticated POST; the handler rate-limits failures.
+    (
+        frozenset({"POST"}),
+        re.compile(r"^/api/auth/login$"),
+        AccessPolicy.PUBLIC,
+    ),
+    (
+        frozenset({"POST"}),
+        re.compile(r"^/api/auth/logout$"),
+        AccessPolicy.AUTHENTICATED,
+    ),
+    (
+        frozenset({"GET"}),
+        re.compile(r"^/api/edu/(students|roster)$"),
+        AccessPolicy.OPERATOR,
     ),
     (
         frozenset({"POST"}),
@@ -115,6 +138,11 @@ _POLICY_RULES: Sequence[Tuple[FrozenSet[str], Pattern[str], AccessPolicy]] = (
     (
         frozenset({"POST"}),
         re.compile(r"^/api/camera/(release|reopen)$"),
+        AccessPolicy.OPERATOR,
+    ),
+    (
+        frozenset({"POST"}),
+        re.compile(r"^/api/checkin/confirm$"),
         AccessPolicy.OPERATOR,
     ),
     (
@@ -270,6 +298,23 @@ def get_api_policy(method: str, path: str) -> Optional[AccessPolicy]:
     return None
 
 
+def _teacher_principal(token: str) -> Optional[Principal]:
+    """Resolve a local teacher session token issued by ``POST /api/auth/login``."""
+    # Imported lazily: the session store pulls in the HTTP client stack, which
+    # this module must not need just to validate static credentials.
+    from services.edu_auth import get_teacher_session_store
+
+    session = get_teacher_session_store().get(token)
+    if session is None:
+        return None
+    return Principal(
+        role=Role.OPERATOR,
+        subject=f"teacher:{session.user.id}",
+        session_token=token,
+        display_name=session.user.name,
+    )
+
+
 def _principal_from_token(token: str) -> Optional[Principal]:
     config = get_security_config()
     if secrets.compare_digest(token, config.operator_token):
@@ -277,7 +322,7 @@ def _principal_from_token(token: str) -> Optional[Principal]:
     if secrets.compare_digest(token, config.device_token):
         # The P0 edge profile intentionally supports one local kiosk principal.
         return Principal(role=Role.DEVICE, subject="local-device")
-    return None
+    return _teacher_principal(token)
 
 
 def principal_from_authorization_header(value: Optional[str]) -> Optional[Principal]:

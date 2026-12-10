@@ -14,12 +14,47 @@ shell as `FACERECO_OPERATOR_TOKEN`; they never show or print its value.
 - `operator`: enrollment, face list and authenticated thumbnails, delete/merge,
   camera/stream, and attendance management.
 - `device`: the single local device's liveness calls only.
-- `GET /api/health`: the only unauthenticated API endpoint.
-- `GET /api/auth/whoami`: validates either credential and returns its role.
+- `GET /api/health`: unauthenticated.
+- `POST /api/auth/login`: unauthenticated. **Teacher sign-in** with Edu Manager
+  (Supabase Auth) email/password; returns a local session token with `operator` rights.
+- `POST /api/auth/logout`: revokes the local session.
+- `GET /api/auth/whoami`: validates a credential and returns its role (plus the
+  teacher's user info for a teacher session).
 
 Every protected request uses `Authorization: Bearer ...`. Never append a token to
-a URL or query string. The browser UI asks for one token, validates its role, and
-retains it only for the current tab session; there is no `VITE_*` token setting.
+a URL or query string. The browser UI signs in either as a teacher (default tab)
+or with a static token/PIN, and retains the result only for the current tab
+session; there is no `VITE_*` token setting.
+
+### Teacher sign-in and the Edu Manager integration
+
+```bash
+# Sign in → local session token (the Supabase token never reaches the browser)
+curl -X POST http://127.0.0.1:8000/api/auth/login \
+  -H 'content-type: application/json' \
+  -d '{"email":"teacher@example.com","password":"..."}'
+# → {"token":"<local-session>","role":"operator","user":{"name":"...","role":"teacher",...}}
+
+# Students (+ whether a face is enrolled on this device)
+curl http://127.0.0.1:8000/api/edu/students -H "Authorization: Bearer <local-session>"
+# Today's roster with check-in time and source
+curl http://127.0.0.1:8000/api/edu/roster -H "Authorization: Bearer <local-session>"
+```
+
+- Reads made by a signed-in teacher (`/api/edu/*`, `/api/attendance/*`) call
+  Edu Manager `/api/v1/*` with **that teacher's own token**. The static operator
+  token falls back to the device account in `.env` (`EDU_LOGIN_*`), or 503 if unset.
+- `POST /api/face/register` takes only `student_id` (the Edu Manager student UUID)
+  and `file`. The server fetches the name from Edu Manager; a second capture of the
+  same student is stored as an extra sample.
+- When the camera recognises an enrolled face, the device posts the `student_id`
+  to the Edu Manager check-in webhook (`/internal/face/check-ins`, HMAC-signed).
+  This uses `FACE_CHECKIN_WEBHOOK_SECRET` / `FACE_DEVICE_ID` from `.env` and works
+  without a signed-in teacher; students already checked in on today's roster are
+  skipped. Results are exposed by `GET /api/camera/stats` as `recent_checkins`
+  and `roster`.
+- Five failed sign-ins lock the endpoint for 30 seconds (429). Sessions expire
+  after 12 idle hours and are dropped on restart.
 
 ## 🚀 Starting the Server
 

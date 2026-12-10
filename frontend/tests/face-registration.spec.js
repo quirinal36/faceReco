@@ -116,14 +116,13 @@ test.describe('얼굴 등록 프로세스', () => {
     const step2 = page.locator('text=얼굴 촬영').locator('..').locator('..');
     await expect(step2.locator('.bg-green-500')).toBeVisible();
 
-    // 3단계: 학생과 수강반 연결
+    // 3단계: Edu Manager 학생 연결
     const studentSelect = page.locator('select#student');
     await expect(studentSelect).toBeEnabled();
     await studentSelect.selectOption('student-1');
-    await page.locator('select#enrollment').selectOption('enrollment-1');
 
     // 등록 절차 3단계 활성화 확인
-    const step3 = page.locator('text=이름 입력').locator('..').locator('..');
+    const step3 = page.locator('text=학생 선택').locator('..').locator('..');
     await expect(step3.locator('.bg-green-500')).toBeVisible();
 
     // 4단계: 등록 버튼 활성화 확인
@@ -147,27 +146,29 @@ test.describe('얼굴 등록 프로세스', () => {
     // 캡처된 이미지가 사라졌는지 확인
     await expect(page.locator('img[alt="Captured"]')).not.toBeVisible();
 
-    // 이름 입력 필드가 비활성화되었는지 확인
-    await expect(page.locator('input#name')).toBeDisabled();
+    // 촬영 전이므로 등록 버튼은 비활성화
+    await expect(page.locator('button:has-text("얼굴 등록")')).toBeDisabled();
   });
 
-  test('이름 입력 유효성 검사', async ({ page }) => {
+  test('학생 선택 유효성 검사', async ({ page }) => {
     // 카메라 시작 및 촬영
     await page.locator('button:has-text("카메라 시작")').click();
     await expect(page.locator('video')).toBeVisible({ timeout: 3000 });
     await page.keyboard.press('Space');
     await expect(page.locator('img[alt="Captured"]')).toBeVisible({ timeout: 2000 });
 
-    // 이름 없이 등록 시도
+    // 학생을 고르지 않으면 등록 불가
     const registerButton = page.locator('button:has-text("얼굴 등록")');
     await expect(registerButton).toBeDisabled();
 
-    // 공백만 입력
-    await page.locator('input#name').fill('   ');
+    // 검색으로 목록을 좁혀도 선택 전까지는 비활성화
+    await page.locator('input#student-search').fill('테스트');
+    await expect(page.locator('select#student option')).toHaveCount(1);
     await expect(registerButton).toBeDisabled();
 
-    // 유효한 이름 입력
-    await page.locator('input#name').fill('홍길동');
+    // 학생 선택 → 등록 가능
+    await page.locator('select#student').selectOption('student-1');
+    await expect(page.locator('text=얼굴 미등록')).toBeVisible();
     await expect(registerButton).toBeEnabled();
   });
 
@@ -189,8 +190,8 @@ test.describe('얼굴 등록 프로세스', () => {
     // 2단계 활성화 확인
     await expect(steps.nth(1)).toHaveClass(/bg-green-500/);
 
-    // 3단계: 이름 입력
-    await page.locator('input#name').fill('테스트');
+    // 3단계: 학생 선택
+    await page.locator('select#student').selectOption('student-1');
 
     // 3단계 활성화 확인
     await expect(steps.nth(2)).toHaveClass(/bg-green-500/);
@@ -235,14 +236,15 @@ test.describe('얼굴 등록 UI', () => {
     await expect(page.locator('text=등록 절차')).toBeVisible();
     await expect(page.locator('p:has-text("카메라 시작")').first()).toBeVisible();
     await expect(page.locator('p:has-text("얼굴 촬영")').first()).toBeVisible();
-    await expect(page.locator('p:has-text("이름 입력")').first()).toBeVisible();
+    await expect(page.locator('p:has-text("학생 선택")').first()).toBeVisible();
     await expect(page.locator('p:has-text("등록 완료")').first()).toBeVisible();
 
     // 등록 정보 섹션
     await expect(page.locator('text=등록 정보')).toBeVisible();
 
-    // 이름 입력 필드 (초기 비활성화)
-    await expect(page.locator('input#name')).toBeDisabled();
+    // 학생 선택 목록 (Edu Manager 학생이 채워짐)
+    await expect(page.locator('select#student option')).toHaveCount(2);
+    await expect(page.locator('select#student option', { hasText: '✓ 등록된 학생' })).toBeVisible();
   });
 
   test('반응형 레이아웃', async ({ page }) => {

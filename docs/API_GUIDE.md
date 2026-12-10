@@ -13,13 +13,45 @@ Loopback을 벗어나는 개발 설정 전에 [보안 및 개인정보 운영 �
 
 - `operator`: 얼굴 등록·목록·인증 썸네일·삭제/통합, camera/stream, 출석 관리
 - `device`: 단일 로컬 device의 liveness 호출만 허용
-- `GET /api/health`: 유일한 무인증 API
-- `GET /api/auth/whoami`: 두 역할의 인증정보를 확인하고 역할만 반환
+- `GET /api/health`: 무인증 API
+- `POST /api/auth/login`: 무인증. Edu Manager(Supabase Auth) 이메일/비밀번호로
+  **선생님 로그인**. 성공하면 `operator` 권한의 로컬 세션 token을 반환
+- `POST /api/auth/logout`: 로컬 세션 폐기
+- `GET /api/auth/whoami`: 인증정보를 확인하고 역할(선생님 세션이면 사용자 정보 포함)을 반환
 
 보호된 모든 요청은 `Authorization: Bearer ...` header를 사용합니다. Token을
-URL이나 query string에 추가하지 마세요. Browser UI는 token 하나를 입력받아
-역할을 확인하고 현재 tab session 동안만 보관하며 `VITE_*` token 설정은
-사용하지 않습니다.
+URL이나 query string에 추가하지 마세요. Browser UI는 선생님 로그인(기본) 또는
+고정 token/PIN 탭 중 하나로 인증하고 현재 tab session 동안만 보관하며
+`VITE_*` token 설정은 사용하지 않습니다.
+
+### 선생님 로그인과 Edu Manager 연동
+
+```bash
+# 로그인 → 로컬 세션 token (Supabase token은 브라우저로 나가지 않습니다)
+curl -X POST http://127.0.0.1:8000/api/auth/login \
+  -H 'content-type: application/json' \
+  -d '{"email":"teacher@example.com","password":"..."}'
+# → {"token":"<local-session>","role":"operator","user":{"name":"...","role":"teacher",...}}
+
+# 학생 목록 (+ 이 단말의 얼굴 등록 여부)
+curl http://127.0.0.1:8000/api/edu/students -H "Authorization: Bearer <local-session>"
+# 오늘 등원 예정 명단 (등원 시각·source 포함)
+curl http://127.0.0.1:8000/api/edu/roster -H "Authorization: Bearer <local-session>"
+```
+
+- 로그인한 선생님의 조회(`/api/edu/*`, `/api/attendance/*`)는 **그 선생님의
+  Edu Manager token**으로 `/api/v1/*`를 호출합니다. 고정 operator token으로
+  호출하면 `.env`의 단말 계정(`EDU_LOGIN_*`)을 대신 사용하고, 그것도 없으면 503.
+- `POST /api/face/register`는 `student_id`(Edu Manager 학생 UUID)와 `file`만
+  받습니다. 이름은 서버가 Edu Manager에서 조회해 채우고, 같은 학생이 이미 있으면
+  샘플로 추가합니다.
+- 카메라가 등록된 얼굴을 인식하면 `student_id`로 Edu Manager 웹훅
+  (`/internal/face/check-ins`, HMAC 서명)에 출석을 전송합니다. 선생님 로그인과
+  무관하게 `.env`의 `FACE_CHECKIN_WEBHOOK_SECRET` / `FACE_DEVICE_ID`로 동작하며,
+  오늘 명단에서 이미 등원 처리된 학생은 다시 보내지 않습니다. 결과는
+  `GET /api/camera/stats`의 `recent_checkins`와 `roster`로 확인할 수 있습니다.
+- 로그인 실패가 5회 누적되면 30초 동안 429를 반환합니다. 세션은 12시간
+  미사용 시 만료되고 서버 재시작 시 모두 사라집니다.
 
 ## 🚀 서버 실행
 

@@ -85,3 +85,22 @@ class TestCameraHandlerWithDevice:
                 assert height > 0
         except RuntimeError:
             pytest.skip("카메라를 열 수 없습니다")
+
+
+def test_configured_device_path(monkeypatch):
+    monkeypatch.setenv('FACERECO_CAMERA_DEVICE', '/dev/v4l/by-id/test-video-index0')
+    assert CameraHandler().camera_id == '/dev/v4l/by-id/test-video-index0'
+
+
+def test_explicit_device_overrides_configuration(monkeypatch):
+    monkeypatch.setenv('FACERECO_CAMERA_DEVICE', '1')
+    assert CameraHandler(camera_id=0).camera_id == 0
+
+
+def test_auto_device_uses_capture_path(monkeypatch, tmp_path):
+    from pathlib import Path
+    monkeypatch.delenv('FACERECO_CAMERA_DEVICE', raising=False)
+    device = tmp_path / 'camera-video-index0'
+    device.touch()
+    monkeypatch.setattr(Path, 'glob', lambda self, pattern: [device])
+    assert CameraHandler().camera_id == str(device)

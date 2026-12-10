@@ -8,6 +8,7 @@ import Dashboard from './pages/Dashboard';
 import FaceList from './pages/FaceList';
 import FaceRegistration from './pages/FaceRegistration';
 import LivenessCheck from './pages/LivenessCheck';
+import Students from './pages/Students';
 
 function RoleRoutes() {
   const { role } = useAuth();
@@ -19,6 +20,7 @@ function RoleRoutes() {
         {role === AUTH_ROLES.OPERATOR && (
           <>
             <Route index element={<Dashboard />} />
+            <Route path="students" element={<Students />} />
             <Route path="register" element={<FaceRegistration />} />
             <Route path="faces" element={<FaceList />} />
             <Route path="attendance" element={<Attendance />} />

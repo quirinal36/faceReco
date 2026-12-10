@@ -22,7 +22,9 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error?.response?.status === 401) {
+    // Sign-in failures are reported to the form, not treated as a lost session.
+    const isLogin = error?.config?.url?.endsWith('/api/auth/login');
+    if (error?.response?.status === 401 && !isLogin) {
       clearAuth();
     }
     return Promise.reject(error);
@@ -40,11 +42,19 @@ export const authAPI = {
   whoami: (token) => api.get('/api/auth/whoami', {
     headers: { Authorization: `Bearer ${token}` },
   }),
+
+  // Teacher sign-in with Edu Manager credentials. Returns a local session token.
+  login: (email, password) => api.post('/api/auth/login', { email, password }),
+
+  logout: () => api.post('/api/auth/logout'),
 };
 
 export const eduAPI = {
-  getStudents: (query = '') => api.get('/api/edu/students', { params: query ? { q: query } : {} }),
-  getEnrollments: (month) => api.get('/api/edu/enrollments', { params: { month } }),
+  getStudents: (query = '', status = 'active') => api.get('/api/edu/students', {
+    params: { ...(query ? { q: query } : {}), status },
+  }),
+
+  getRoster: (date) => api.get('/api/edu/roster', { params: date ? { date } : {} }),
 };
 
 export const faceAPI = {
@@ -71,6 +81,9 @@ export const faceAPI = {
   releaseCamera: () => api.post('/api/camera/release'),
 
   reopenCamera: () => api.post('/api/camera/reopen'),
+
+  // "확인" 버튼: 카메라가 방금 인식한 사람의 출석(선생님은 출근)을 등록한다.
+  confirmCheckin: (faceId) => api.post('/api/checkin/confirm', { face_id: faceId }),
 
   getAttendanceToday: () => api.get('/api/attendance/today'),
 

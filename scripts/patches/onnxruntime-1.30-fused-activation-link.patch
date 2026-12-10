@@ -1,0 +1,18 @@
+diff --git a/cmake/onnxruntime_providers_cpu.cmake b/cmake/onnxruntime_providers_cpu.cmake
+index b7d2bbf..209868e 100644
+--- a/cmake/onnxruntime_providers_cpu.cmake
++++ b/cmake/onnxruntime_providers_cpu.cmake
+@@ -48,6 +48,13 @@ if(NOT onnxruntime_DISABLE_CONTRIB_OPS)
+   # add using ONNXRUNTIME_ROOT so they show up under the 'contrib_ops' folder in Visual Studio
+   source_group(TREE ${ONNXRUNTIME_ROOT} FILES ${onnxruntime_cpu_contrib_ops_srcs})
+   list(APPEND onnxruntime_providers_src ${onnxruntime_cpu_contrib_ops_srcs})
++else()
++  # fp16_conv.cc (standard ONNX Conv, MLFloat16) references GetFusedActivationAttr,
++  # which lives in contrib_ops. Keep that single helper when contrib ops are disabled.
++  list(APPEND onnxruntime_providers_src
++    "${ONNXRUNTIME_ROOT}/contrib_ops/cpu/fused_activation.h"
++    "${ONNXRUNTIME_ROOT}/contrib_ops/cpu/fused_activation.cc"
++  )
+ endif()
+ 
+ if (onnxruntime_ENABLE_TRAINING_OPS AND NOT onnxruntime_ENABLE_TRAINING)
