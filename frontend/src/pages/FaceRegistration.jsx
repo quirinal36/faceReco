@@ -1,21 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 import { eduAPI, faceAPI } from '../services/api';
 
 function FaceRegistration() {
   const { t } = useTranslation();
+  const [searchParams] = useSearchParams();
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
 
   const [cameraActive, setCameraActive] = useState(false);
   const [captured, setCaptured] = useState(null);
-  const [name, setName] = useState('');
   const [students, setStudents] = useState([]);
-  const [enrollments, setEnrollments] = useState([]);
-  const [studentId, setStudentId] = useState('');
-  const [enrollmentId, setEnrollmentId] = useState('');
+  const [studentQuery, setStudentQuery] = useState('');
+  const [studentId, setStudentId] = useState(searchParams.get('student') || '');
   const [assignmentLoading, setAssignmentLoading] = useState(true);
+  const [assignmentError, setAssignmentError] = useState('');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
   const [step, setStep] = useState('camera'); // 'camera', 'captured', 'registered'
@@ -96,15 +97,20 @@ function FaceRegistration() {
   // 다시 촬영
   const retake = () => {
     setCaptured(null);
-    setName('');
     setMessage({ type: '', text: '' });
     startCamera();
   };
 
+  const selectedStudent = useMemo(
+    () => students.find((student) => student.id === studentId) || null,
+    [students, studentId],
+  );
+  const name = selectedStudent?.name || '';
+
   // 등록
   const handleRegister = async () => {
-    if (!name.trim()) {
-      setMessage({ type: 'error', text: t('registration.messages.enterName') });
+    if (!studentId) {
+      setMessage({ type: 'error', text: t('registration.messages.selectStudent') });
       return;
     }
 
@@ -122,9 +128,7 @@ function FaceRegistration() {
       const file = new File([blob], 'captured.jpg', { type: 'image/jpeg' });
 
       const formData = new FormData();
-      formData.append('name', name);
       formData.append('student_id', studentId);
-      formData.append('enrollment_id', enrollmentId);
       formData.append('file', file);
 
       const response = await faceAPI.registerFace(formData);
@@ -135,11 +139,15 @@ function FaceRegistration() {
           text: response.data.message || `${name}님의 얼굴이 성공적으로 등록되었습니다!`
         });
         setStep('registered');
+        setStudents((current) => current.map((student) => (
+          student.id === studentId
+            ? { ...student, face_registered: true, sample_count: (student.sample_count || 0) + 1 }
+            : student
+        )));
 
         // 3초 후 초기화
         setTimeout(() => {
           setCaptured(null);
-          setName('');
           setMessage({ type: '', text: '' });
           setStep('camera');
         }, 3000);
@@ -182,8 +190,29 @@ function FaceRegistration() {
     }
   };
 
-  useEffect(() => { const month = new Date().toISOString().slice(0, 7); Promise.all([eduAPI.getStudents(), eduAPI.getEnrollments(month)]).then(([a, b]) => { setStudents(a.data.students || []); setEnrollments(b.data.enrollments || []); }).catch(() => setMessage({ type: 'error', text: '학생 및 수강 정보를 불러올 수 없습니다.' })).finally(() => setAssignmentLoading(false)); }, []);
-  const selectStudent = (id) => { const student = students.find((item) => item.id === id); setStudentId(id); setName(student?.name || ''); setEnrollmentId(''); };
+  // Edu Manager 학생 목록 (로그인한 선생님 권한으로 조회)
+  useEffect(() => {
+    let active = true;
+    eduAPI.getStudents()
+      .then((response) => {
+        if (active) setStudents(response.data.students || []);
+      })
+      .catch(() => {
+        if (active) setAssignmentError(t('registration.messages.studentsUnavailable'));
+      })
+      .finally(() => {
+        if (active) setAssignmentLoading(false);
+      });
+    return () => { active = false; };
+  }, [t]);
+
+  const filteredStudents = useMemo(() => {
+    const needle = studentQuery.trim().toLowerCase();
+    if (!needle) return students;
+    return students.filter((student) => [student.name, student.school, student.grade]
+      .filter(Boolean)
+      .some((value) => String(value).toLowerCase().includes(needle)));
+  }, [students, studentQuery]);
 
   // 키보드 이벤트 (스페이스바로 캡처)
   useEffect(() => {
@@ -384,8 +413,57 @@ function FaceRegistration() {
             ) : (
               <>
                 <div className="space-y-4">
-                  <div><label htmlFor="student" className="block text-sm font-medium text-gray-700 mb-2">학생</label><select id="student" value={studentId} onChange={(e) => selectStudent(e.target.value)} disabled={loading || assignmentLoading} className="w-full px-4 py-2 border border-gray-300 rounded-lg"><option value="">학생을 선택하세요</option>{students.map((student) => <option key={student.id} value={student.id}>{student.name}{student.school ? ' (' + student.school + ')' : ''}</option>)}</select></div>
-                  <div><label htmlFor="enrollment" className="block text-sm font-medium text-gray-700 mb-2">이번 달 수강반</label><select id="enrollment" value={enrollmentId} onChange={(e) => setEnrollmentId(e.target.value)} disabled={loading || assignmentLoading || !studentId} className="w-full px-4 py-2 border border-gray-300 rounded-lg"><option value="">수강반을 선택하세요</option>{enrollments.filter((item) => item.name === name).map((item) => <option key={item.id} value={item.id}>{item.subject} · {item.teacher}</option>)}</select></div>
+                  <div>
+                    <label htmlFor="student-search" className="block text-sm font-medium text-gray-700 mb-2">
+                      {t('registration.student.search')}
+                    </label>
+                    <input
+                      id="student-search"
+                      type="search"
+                      value={studentQuery}
+                      onChange={(e) => setStudentQuery(e.target.value)}
+                      placeholder={t('registration.student.searchPlaceholder')}
+                      disabled={loading || assignmentLoading}
+                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="student" className="block text-sm font-medium text-gray-700 mb-2">
+                      {t('registration.student.label')}
+                    </label>
+                    <select
+                      id="student"
+                      value={studentId}
+                      onChange={(e) => setStudentId(e.target.value)}
+                      disabled={loading || assignmentLoading}
+                      size={Math.min(Math.max(filteredStudents.length, 3), 8)}
+                      className="w-full px-2 py-1 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      {filteredStudents.map((student) => (
+                        <option key={student.id} value={student.id}>
+                          {student.face_registered ? '✓ ' : ''}{student.name}
+                          {[student.school, student.grade].filter(Boolean).length
+                            ? ` (${[student.school, student.grade].filter(Boolean).join(' ')})`
+                            : ''}
+                        </option>
+                      ))}
+                    </select>
+                    {assignmentLoading && (
+                      <p className="mt-1 text-xs text-gray-500">{t('registration.student.loading')}</p>
+                    )}
+                    {assignmentError && (
+                      <p role="alert" className="mt-1 text-xs text-red-600">{assignmentError}</p>
+                    )}
+                    {selectedStudent && (
+                      <p className="mt-2 text-sm text-gray-700">
+                        <span className="font-medium">{selectedStudent.name}</span>
+                        {' · '}
+                        {selectedStudent.face_registered
+                          ? t('registration.student.alreadyRegistered', { count: selectedStudent.sample_count })
+                          : t('registration.student.notRegistered')}
+                      </p>
+                    )}
+                  </div>
 
                   {message.text && (
                     <div
@@ -412,9 +490,9 @@ function FaceRegistration() {
 
                   <button
                     onClick={handleRegister}
-                    disabled={loading || !captured || !studentId || !enrollmentId}
+                    disabled={loading || !captured || !studentId}
                     className={`w-full py-3 px-4 rounded-lg text-white font-medium transition-colors ${
-                      loading || !captured || !studentId || !enrollmentId
+                      loading || !captured || !studentId
                         ? 'bg-gray-400 cursor-not-allowed'
                         : 'bg-blue-600 hover:bg-blue-700'
                     }`}

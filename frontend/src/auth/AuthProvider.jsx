@@ -9,10 +9,20 @@ import {
   storeAuth,
 } from './session';
 
+const failureReason = (error) => {
+  const status = getHttpStatus(error);
+  if (status === 401 || status === 403) return 'invalid';
+  if (status === 429) return 'rateLimited';
+  if (status === 503) return 'notConfigured';
+  return 'unavailable';
+};
+
 function AuthProvider({ children }) {
   const [role, setRole] = useState(null);
+  const [user, setUser] = useState(null);
   const [isChecking, setIsChecking] = useState(true);
 
+  // Static operator/device credential (or Electron PIN) → validated by whoami.
   const authenticate = useCallback(async (token) => {
     const candidate = token.trim();
     if (!candidate) {
@@ -27,19 +37,46 @@ function AuthProvider({ children }) {
         return { ok: false, reason: 'invalid' };
       }
 
-      storeAuth(candidate, validatedRole);
+      const validatedUser = response.data?.user ?? null;
+      storeAuth(candidate, validatedRole, validatedUser);
       setRole(validatedRole);
+      setUser(validatedUser);
       return { ok: true, role: validatedRole };
     } catch (error) {
-      const status = getHttpStatus(error);
-      return {
-        ok: false,
-        reason: status === 401 || status === 403 ? 'invalid' : 'unavailable',
-      };
+      return { ok: false, reason: failureReason(error) };
     }
   }, []);
 
-  const logout = useCallback(() => {
+  // Teacher sign-in with Edu Manager email/password → local session token.
+  const loginTeacher = useCallback(async (email, password) => {
+    if (!email.trim() || !password) {
+      return { ok: false, reason: 'invalid' };
+    }
+
+    try {
+      const response = await authAPI.login(email.trim(), password);
+      const { token, role: issuedRole, user: issuedUser } = response.data ?? {};
+
+      if (!token || !isKnownAuthRole(issuedRole)) {
+        return { ok: false, reason: 'unavailable' };
+      }
+
+      storeAuth(token, issuedRole, issuedUser ?? null);
+      setRole(issuedRole);
+      setUser(issuedUser ?? null);
+      return { ok: true, role: issuedRole };
+    } catch (error) {
+      return { ok: false, reason: failureReason(error) };
+    }
+  }, []);
+
+  const logout = useCallback(async () => {
+    try {
+      // Revokes a teacher session on the local API; a no-op for static tokens.
+      await authAPI.logout();
+    } catch {
+      // The browser-side session is cleared regardless.
+    }
     clearAuth();
   }, []);
 
@@ -64,6 +101,7 @@ function AuthProvider({ children }) {
 
     const handleAuthCleared = () => {
       setRole(null);
+      setUser(null);
       setIsChecking(false);
     };
 
@@ -78,11 +116,14 @@ function AuthProvider({ children }) {
 
   const value = useMemo(() => ({
     authenticate,
+    loginTeacher,
     isAuthenticated: Boolean(role),
     isChecking,
+    isTeacher: Boolean(user),
     logout,
     role,
-  }), [authenticate, isChecking, logout, role]);
+    user,
+  }), [authenticate, loginTeacher, isChecking, logout, role, user]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -3,12 +3,38 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { randomBytes } = require('node:crypto');
 const { startLocalServer } = require('./local-server.cjs');
 
 let backend;
 let server;
 let window;
 let origin;
+let localAuth;
+
+function prepareLocalAuth() {
+  if ((process.env.FACERECO_ENV || 'development') !== 'development') return undefined;
+  const credentialPath = path.join(app.getPath('userData'), 'local-credentials.json');
+  let saved;
+  try { saved = JSON.parse(fs.readFileSync(credentialPath, 'utf8')); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+  if (!saved) {
+    saved = { operator: randomBytes(48).toString('base64url'), device: randomBytes(48).toString('base64url') };
+    fs.mkdirSync(path.dirname(credentialPath), { recursive: true });
+    fs.writeFileSync(credentialPath, JSON.stringify(saved), { mode: 0o600, flag: 'wx' });
+  }
+  for (const role of ['operator', 'device']) {
+    const name = `FACERECO_${role.toUpperCase()}_TOKEN`;
+    // A login PIN may remain in the shell; it is not a backend credential.
+    if (!process.env[`${name}_FILE`] && (process.env[name] || '').trim().length < 32) {
+      process.env[name] = saved[role];
+    }
+  }
+  const operatorToken = process.env.FACERECO_OPERATOR_TOKEN_FILE
+    ? fs.readFileSync(process.env.FACERECO_OPERATOR_TOKEN_FILE, 'utf8').trim()
+    : process.env.FACERECO_OPERATOR_TOKEN;
+  return { pin: '142536', operatorToken };
+}
 const singleInstance = app.requestSingleInstanceLock();
 if (!singleInstance) app.quit();
 app.on('second-instance', () => { if (window) { window.restore(); window.focus(); } });
@@ -28,18 +54,35 @@ function backendReady() {
   });
 }
 
+const LOG_ROTATE_BYTES = 10 * 1024 * 1024;
+
+// Keep one previous log (backend.log.1) so the file cannot grow without bound.
+function rotateLog(logPath) {
+  try {
+    if (fs.statSync(logPath).size > LOG_ROTATE_BYTES) fs.renameSync(logPath, `${logPath}.1`);
+  } catch (error) {
+    if (error.code !== 'ENOENT') console.warn(`backend.log rotation failed: ${error.message}`);
+  }
+}
+
 async function ensureBackend() {
   if (await backendReady()) return;
   const configPath = path.join(app.getAppPath(), 'runtime.json');
   const root = fs.existsSync(configPath)
     ? JSON.parse(fs.readFileSync(configPath, 'utf8')).workspace
     : path.resolve(__dirname, '..');
-  const python = path.join(root, '.venv311/bin/python');
+  const python = process.env.FACERECO_PYTHON || path.join(root, '.venv312/bin/python');
   if (!fs.existsSync(python)) throw new Error(`Python 환경을 찾을 수 없습니다: ${python}`);
-  backend = spawn(python, ['-m', 'uvicorn', 'server:app', '--host', '127.0.0.1', '--port', '8000', '--timeout-graceful-shutdown', '3'], {
+  // /api/camera/stats is polled every second; access logs only grow the file.
+  const uvicornArgs = ['-m', 'uvicorn', 'server:app', '--host', '127.0.0.1', '--port', '8000',
+    '--timeout-graceful-shutdown', '3'];
+  if (process.env.FACERECO_ACCESS_LOG !== '1') uvicornArgs.push('--no-access-log');
+  backend = spawn(python, uvicornArgs, {
     cwd: path.join(root, 'backend'), stdio: ['ignore', 'pipe', 'pipe'],
   });
-  const log = fs.createWriteStream(path.join(app.getPath('userData'), 'backend.log'), { flags: 'a' });
+  const logPath = path.join(app.getPath('userData'), 'backend.log');
+  rotateLog(logPath);
+  const log = fs.createWriteStream(logPath, { flags: 'a' });
   backend.stdout.pipe(log, { end: false }); backend.stderr.pipe(log, { end: false });
   let launchError;
   backend.on('error', error => { launchError = error; });
@@ -55,6 +98,7 @@ async function ensureBackend() {
 
 function createWindow() {
   window = new BrowserWindow({ width: 1360, height: 900, minWidth: 800, minHeight: 600,
+    fullscreen: process.argv.includes('--fullscreen'), kiosk: process.argv.includes('--kiosk'),
     autoHideMenuBar: true, title: '얼굴 인식 시스템',
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
@@ -68,8 +112,9 @@ function createWindow() {
 }
 
 if (singleInstance) app.whenReady().then(async () => {
+  localAuth = prepareLocalAuth();
   await ensureBackend();
-  server = await startLocalServer(path.join(app.getAppPath(), 'frontend/dist'));
+  server = await startLocalServer(path.join(app.getAppPath(), 'frontend/dist'), 8000, localAuth);
   origin = `http://127.0.0.1:${server.address().port}`;
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => {
     callback(permission === 'media' && contents.getURL().startsWith(origin + '/'));

@@ -33,6 +33,7 @@ class TestFaceRecognizer:
         assert recognizer.device == 'cuda'
         assert recognizer.model_name == 'buffalo_l'
         assert recognizer.embedding_size == 512
+        assert set(recognizer.app.models) == {'detection', 'recognition'}
 
     def test_get_model_info(self):
         """모델 정보 조회 테스트"""

@@ -190,8 +190,13 @@ Use protected `FACERECO_OPERATOR_TOKEN_FILE` and
 `FACERECO_DEVICE_TOKEN_FILE` settings for a managed service. The credentials
 represent different roles: `operator` performs enrollment, browsing, deletion,
 camera, and attendance management; the one local `device` credential is limited
-to liveness operations. The browser asks for one credential and keeps it only in
-the current tab's session storage after verifying `/api/auth/whoami`.
+to liveness operations. The browser sign-in screen has two tabs. **Teacher
+sign-in** (default) posts Edu Manager email/password to `/api/auth/login` and
+receives a local `operator` session; the **access token/PIN** tab verifies one of
+the credentials above via `/api/auth/whoami`. Either way the result lives only in
+the current tab's session storage. Teacher sign-in needs `EDU_SUPABASE_URL`,
+`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `EDU_ORG_ID` in `.env` (see
+[API_GUIDE_EN.md](./API_GUIDE_EN.md)).
 
 Never put a bearer token in a URL or a Vite `VITE_*` variable. The checked-in
 [`.env.example`](./.env.example) contains deliberately invalid placeholders and

@@ -63,6 +63,22 @@ def validate_model_artifacts(model_name: Optional[str] = None) -> Optional[Path]
     return root_path
 
 
+DEFAULT_DET_SIZE = 480
+
+
+def default_det_size() -> Tuple[int, int]:
+    """FACERECO_DET_SIZE 환경변수(정사각형 한 변)를 읽는다. 잘못된 값이면 기본값."""
+    raw = os.getenv("FACERECO_DET_SIZE", "").strip()
+    try:
+        size = int(raw) if raw else DEFAULT_DET_SIZE
+    except ValueError:
+        size = DEFAULT_DET_SIZE
+    if size < 160 or size > 1280 or size % 32:
+        logger.warning("invalid FACERECO_DET_SIZE=%r; using %d", raw, DEFAULT_DET_SIZE)
+        size = DEFAULT_DET_SIZE
+    return (size, size)
+
+
 class FaceRecognizer:
     """
     InsightFace 기반 얼굴 인식 클래스
@@ -78,7 +94,7 @@ class FaceRecognizer:
         self,
         model_name: Optional[str] = None,
         device: Optional[str] = None,
-        det_size: Tuple[int, int] = (640, 640)
+        det_size: Optional[Tuple[int, int]] = None
     ):
         """
         얼굴 인식기 초기화
@@ -86,20 +102,27 @@ class FaceRecognizer:
         Args:
             model_name (Optional[str]): InsightFace 모델 이름 (최신 버전에서만 사용, 구버전은 None)
             device (str): 실행 디바이스. 기본값은 FACERECO_DEVICE 또는 cuda
-            det_size (Tuple[int, int]): 얼굴 감지 입력 크기
+            det_size (Tuple[int, int]): 얼굴 감지 입력 크기. 기본값은
+                FACERECO_DET_SIZE (32의 배수, 기본 480). 작을수록 빠르지만
+                카메라에서 멀리 있는 작은 얼굴은 놓칠 수 있다.
         """
         self.model_name = (
             model_name
             or os.getenv("FACERECO_MODEL_NAME", "").strip()
             or "buffalo_l"
         )
+        if det_size is None:
+            det_size = default_det_size()
         self.det_size = det_size
         production = get_environment() == "production"
         configured_root = validate_model_artifacts(self.model_name)
         model_root = str(configured_root) if configured_root is not None else ""
 
         def create_analysis(name: str):
-            options = {"name": name}
+            options = {
+                "name": name,
+                "allowed_modules": ["detection", "recognition"],
+            }
             if model_root:
                 options["root"] = str(Path(model_root).expanduser())
             return FaceAnalysis(**options)

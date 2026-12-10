@@ -2,19 +2,23 @@ import { useTranslation } from 'react-i18next';
 import useAuth from '../auth/useAuth';
 import LanguageSwitcher from './LanguageSwitcher';
 
-function Header({ onMenuToggle }) {
+function Header({ onMenuToggle, menuOpen = false }) {
   const { t } = useTranslation();
-  const { logout, role } = useAuth();
+  const { logout, role, user } = useAuth();
 
   return (
     <header className="bg-white shadow-sm">
       <div className="px-3 sm:px-6 py-3 sm:py-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-3">
-            {/* 모바일 햄버거 메뉴 버튼 */}
+            {/* 메뉴 버튼: 접혀 있는 왼쪽 메뉴를 연다 */}
             <button
+              type="button"
               onClick={onMenuToggle}
-              className="lg:hidden p-2 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors"
+              aria-label={t('nav.openMenu')}
+              aria-controls="app-sidebar"
+              aria-expanded={menuOpen}
+              className="p-2 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors"
             >
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
@@ -45,7 +49,9 @@ function Header({ onMenuToggle }) {
           </div>
           <div className="flex items-center space-x-2 sm:space-x-4">
             <span className="hidden text-sm text-gray-500 sm:inline">
-              {t(`auth.roles.${role}`)}
+              {user
+                ? t('auth.signedInAs', { name: user.name, role: t(`auth.staffRoles.${user.role}`, { defaultValue: user.role }) })
+                : t(`auth.roles.${role}`)}
             </span>
             <LanguageSwitcher />
             <button

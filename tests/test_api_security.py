@@ -192,15 +192,20 @@ def test_accepted_uploads_never_roll_to_os_temp(client, monkeypatch):
         rolled_to_disk = file.file._rolled
         return np.zeros((8, 8, 3), dtype=np.uint8)
 
+    class StudentDirectory:
+        def get_student(self, student_id):
+            return {"id": student_id, "name": "Synthetic User", "status": "active"}
+
     monkeypatch.setattr(routes, "_read_image", inspect_upload)
     monkeypatch.setattr(routes, "_extract_enrollment_sample", lambda *_args: None)
+    monkeypatch.setattr(routes, "_edu_client_for", lambda _principal: StudentDirectory())
     server.app.dependency_overrides[routes.get_face_recognizer] = object
     server.app.dependency_overrides[routes.get_face_database] = object
     try:
         response = client.post(
             "/api/face/register",
             headers=bearer(OPERATOR_TOKEN),
-            data={"name": "Synthetic User"},
+            data={"student_id": "student-synthetic-1"},
             files={
                 "file": (
                     "synthetic.jpg",
@@ -528,7 +533,6 @@ def test_lifespan_audits_face_store_before_serving(monkeypatch):
         return BrokenFaceStore()
 
     monkeypatch.setattr(server, "get_face_database", broken_face_store)
-    monkeypatch.setattr(server, "get_attendance_db", object)
 
     with pytest.raises(RuntimeError, match="loaded safely"):
         with TestClient(server.app):

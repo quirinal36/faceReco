@@ -4,20 +4,35 @@
     "loading": "로딩 중..."
   },
   "auth": {
-    "title": "로컬 접근 인증",
+    "title": "출석 단말 로그인",
     "description": "관리자에게 받은 운영자 또는 기기 인증 정보를 입력하세요.",
-    "credential": "접근 인증 정보",
+    "credential": "접근 인증 정보 / 로컬 앱 PIN",
     "validating": "확인 중...",
     "signIn": "계속",
     "signOut": "로그아웃",
     "sessionNotice": "인증 정보는 현재 브라우저 세션에만 보관되며 로그아웃하면 삭제됩니다.",
     "errors": {
       "invalid": "인증 정보가 올바르지 않습니다.",
-      "unavailable": "로컬 서비스에서 인증 정보를 확인할 수 없습니다. 다시 시도해주세요."
+      "unavailable": "로컬 서비스에서 인증 정보를 확인할 수 없습니다. 다시 시도해주세요.",
+      "rateLimited": "로그인 시도가 너무 많습니다. 30초 후 다시 시도하세요.",
+      "notConfigured": "Edu Manager 연동 설정(.env)이 비어 있어 선생님 로그인을 사용할 수 없습니다."
     },
     "roles": {
       "operator": "운영자",
       "device": "기기"
+    },
+    "tokenTab": "접근 토큰 / PIN",
+    "signedInAs": "{{name}} ({{role}})",
+    "teacher": {
+      "tab": "선생님 로그인",
+      "description": "Edu Manager 계정(이메일/비밀번호)으로 로그인하세요. 학생 목록과 출석 현황을 선생님 권한으로 조회합니다.",
+      "email": "이메일",
+      "password": "비밀번호"
+    },
+    "staffRoles": {
+      "admin": "관리자",
+      "staff": "직원",
+      "teacher": "선생님"
     }
   },
   "nav": {
@@ -25,7 +40,10 @@
     "register": "얼굴 등록",
     "faceList": "얼굴 목록",
     "attendance": "출석체크",
-    "liveness": "본인 인증 출석"
+    "liveness": "본인 인증 출석",
+    "students": "학생 목록",
+    "openMenu": "메뉴 열기",
+    "closeMenu": "메뉴 닫기"
   },
   "dashboard": {
     "title": "실시간 카메라 모니터링",
@@ -40,6 +58,7 @@
     },
     "error": "카메라 스트림을 불러올 수 없습니다. 백엔드 서버가 실행 중인지 확인하세요.",
     "retry": "다시 시도",
+    "reconnecting": "카메라 연결이 끊겼습니다. 자동으로 다시 연결하는 중입니다…",
     "info": {
       "title": "시스템 안내",
       "description": "실시간 카메라 피드가 표시되지 않는 경우, 백엔드 서버가 실행 중인지 확인하세요.",
@@ -55,6 +74,60 @@
       "title": "데모 모드:",
       "description": "카메라 권한과 Electron 화면만 확인합니다. 얼굴 감지·인식·등록 API는 CUDA 백엔드 빌드가 끝난 뒤에 활성화됩니다.",
       "cameraError": "로컬 카메라에 접근할 수 없습니다. 운영체제의 카메라 권한을 확인하세요."
+    },
+    "roster": {
+      "title": "오늘 등원 예정",
+      "checkedIn": "등원 {{count}}",
+      "notYet": "미등원 {{count}}",
+      "waiting": "대기",
+      "empty": "오늘 수업 예정인 학생이 없습니다",
+      "error": "오늘 명단을 불러올 수 없습니다. Edu Manager 로그인 상태를 확인하세요.",
+      "registerFace": "얼굴 등록",
+      "source": {
+        "face": "얼굴",
+        "kiosk": "키오스크",
+        "manual": "수동"
+      }
+    },
+    "checkins": {
+      "title": "최근 얼굴 출석",
+      "empty": "아직 처리된 출석이 없습니다",
+      "outcome": {
+        "recorded": "출석 완료",
+        "duplicate": "이미 출석",
+        "failed": "전송 실패",
+        "unmapped": "학생 미연결",
+        "clockedIn": "출근 완료"
+      }
+    },
+    "kiosk": {
+      "idleTitle": "카메라에 가까이 오세요.",
+      "idleBody": "얼굴을 인식해 출석을 등록합니다.",
+      "hello": "{{name}} 님 안녕하세요.",
+      "ask": {
+        "student": "출석 등록 할까요?",
+        "teacher": "출근 등록 할까요?"
+      },
+      "confirm": "확인",
+      "submitting": "등록 중...",
+      "done": {
+        "student": "출석이 등록되었습니다.",
+        "teacher": "출근이 등록되었습니다."
+      },
+      "doneHint": "오늘도 즐거운 하루 보내요!",
+      "already": {
+        "student": "오늘 출석은 이미 등록되어 있어요.",
+        "teacher": "오늘 출근은 이미 등록되어 있어요."
+      },
+      "unmapped": "아직 출석 명단과 연결되지 않았어요. 선생님께 알려 주세요.",
+      "failed": "등록하지 못했어요.",
+      "failedHint": "잠시 후 다시 해 보거나 선생님께 알려 주세요.",
+      "register": {
+        "title": "얼굴을 아직 알아보지 못했어요.",
+        "ask": "얼굴 인식 등록을 하러 가시겠습니까?",
+        "yes": "예",
+        "no": "아니요"
+      }
     }
   },
   "registration": {
@@ -79,18 +152,28 @@
       "title": "등록 절차",
       "camera": "카메라 시작",
       "capture": "얼굴 촬영",
-      "name": "이름 입력",
+      "name": "학생 선택",
       "complete": "등록 완료"
     },
     "info": {
       "title": "등록 정보",
-      "description": "등록할 사람의 정보를 입력해주세요"
+      "description": "얼굴을 연결할 학생을 선택하세요"
     },
     "messages": {
       "success": "등록 완료!",
       "starting": "새로운 등록을 시작합니다",
       "enterName": "이름을 입력해주세요",
-      "captureFirst": "사진을 촬영해주세요"
+      "captureFirst": "사진을 촬영해주세요",
+      "selectStudent": "학생을 선택해주세요",
+      "studentsUnavailable": "학생 목록을 불러올 수 없습니다. Edu Manager 로그인 상태를 확인하세요."
+    },
+    "student": {
+      "search": "학생 검색",
+      "searchPlaceholder": "이름 · 학교 · 학년",
+      "label": "학생 (Edu Manager)",
+      "loading": "학생 목록을 불러오는 중...",
+      "alreadyRegistered": "이미 등록됨 (샘플 {{count}}개) · 이번 촬영은 샘플로 추가됩니다",
+      "notRegistered": "얼굴 미등록"
     }
   },
   "faceList": {
@@ -223,5 +306,40 @@
     "confirm": "확인",
     "yes": "예",
     "no": "아니오"
+  },
+  "students": {
+    "title": "학생 목록",
+    "subtitle": "Edu Manager 재원생과 이 단말의 얼굴 등록 상태",
+    "summary": {
+      "total": "재원생",
+      "registered": "얼굴 등록 완료"
+    },
+    "searchPlaceholder": "이름 · 학교 · 학년 · 출결번호 검색",
+    "filters": {
+      "all": "전체",
+      "registered": "등록됨",
+      "unregistered": "미등록"
+    },
+    "refresh": "새로고침",
+    "loading": "학생 목록을 불러오는 중...",
+    "empty": "조건에 맞는 학생이 없습니다",
+    "columns": {
+      "name": "이름",
+      "school": "학교 · 학년",
+      "face": "얼굴 등록",
+      "actions": ""
+    },
+    "face": {
+      "registered": "등록됨 · 샘플 {{count}}",
+      "none": "미등록"
+    },
+    "actions": {
+      "register": "얼굴 등록",
+      "addSample": "샘플 추가"
+    },
+    "errors": {
+      "unavailable": "Edu Manager 에 연결할 수 없습니다. 선생님 계정으로 로그인했는지, 네트워크가 연결돼 있는지 확인하세요.",
+      "failed": "학생 목록을 불러오지 못했습니다."
+    }
   }
 }

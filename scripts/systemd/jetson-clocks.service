@@ -1,0 +1,14 @@
+[Unit]
+Description=Lock Jetson CPU/GPU/EMC clocks to maximum (jetson_clocks)
+After=nvpmodel.service
+Wants=nvpmodel.service
+
+[Service]
+Type=oneshot
+# nvpmodel applies the power mode first; give it a moment to settle.
+ExecStartPre=/bin/sleep 5
+ExecStart=/usr/bin/jetson_clocks
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

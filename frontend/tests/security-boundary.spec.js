@@ -3,6 +3,17 @@ import { expect, test } from '@playwright/test';
 const OPERATOR_TOKEN = 'synthetic-security-operator-token-00000000';
 const DEVICE_TOKEN = 'synthetic-security-device-token-0000000000';
 
+// Any /api/** call a test does not mock must never reach a real backend on
+// :8000: it would answer 401 to the synthetic tokens and clear the session.
+// Registered first, so per-test page.route mocks take precedence.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/**', (route) => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ detail: 'Unmocked in test' }),
+  }));
+});
+
 async function installSession(page, token, role) {
   await page.addInitScript(({ storedToken, storedRole }) => {
     sessionStorage.setItem('facereco.auth.token', storedToken);
@@ -43,6 +54,8 @@ test('validates a runtime credential and exposes only the device route', async (
   });
 
   await page.goto('/');
+  // Teacher sign-in is the default tab; the static credential lives in the second tab.
+  await page.locator('form [role="tab"]').nth(1).click();
   await page.locator('#runtime-credential').fill(DEVICE_TOKEN);
   await page.locator('form button[type="submit"]').click();
 
@@ -70,9 +83,84 @@ test('an API 401 clears the session and returns to the credential gate', async (
   }));
 
   await page.goto('/faces');
-  await expect(page.locator('#runtime-credential')).toBeVisible();
+  await expect(page.locator('#teacher-email')).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.getItem('facereco.auth.token'))).toBeNull();
   expect(await page.evaluate(() => sessionStorage.getItem('facereco.auth.role'))).toBeNull();
+});
+
+test('teacher sign-in exchanges Edu Manager credentials for a local session', async ({ page }) => {
+  const LOCAL_SESSION = 'synthetic-local-session-token-000000000000';
+  const PASSWORD = 'synthetic-teacher-password';
+  let loginRequest = null;
+  let logoutAuthorization = null;
+
+  await page.route('**/api/auth/login', (route) => {
+    loginRequest = { body: route.request().postDataJSON(), headers: route.request().headers() };
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        token: LOCAL_SESSION,
+        role: 'operator',
+        user: { id: 'staff-1', name: '유단아', email: 'teacher@example.com', role: 'teacher', organization: '학원' },
+      }),
+    });
+  });
+  await page.route('**/api/auth/logout', (route) => {
+    logoutAuthorization = route.request().headers().authorization;
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true }) });
+  });
+  await mockWhoami(page, LOCAL_SESSION, 'operator');
+  await mockCameraControls(page);
+  for (const endpoint of ['**/api/camera/stats', '**/api/edu/roster*']) {
+    await page.route(endpoint, (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }));
+  }
+
+  await page.goto('/');
+  await page.locator('#teacher-email').fill('teacher@example.com');
+  await page.locator('#teacher-password').fill(PASSWORD);
+  await page.locator('form button[type="submit"]').click();
+
+  await expect(page.locator('header')).toContainText('유단아');
+  await page.getByRole('button', { name: '메뉴 열기' }).click();
+  await expect(page.locator('nav a[href="/students"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  expect(loginRequest.body).toEqual({ email: 'teacher@example.com', password: PASSWORD });
+  expect(loginRequest.headers.authorization).toBeUndefined();
+
+  const stored = await page.evaluate(() => ({
+    role: sessionStorage.getItem('facereco.auth.role'),
+    token: sessionStorage.getItem('facereco.auth.token'),
+    user: JSON.parse(sessionStorage.getItem('facereco.auth.user')),
+    everything: JSON.stringify(sessionStorage),
+  }));
+  expect(stored.role).toBe('operator');
+  expect(stored.token).toBe(LOCAL_SESSION);
+  expect(stored.user.name).toBe('유단아');
+  expect(stored.everything).not.toContain(PASSWORD);
+
+  await page.locator('header button:has-text("로그아웃")').click();
+  await expect(page.locator('#teacher-email')).toBeVisible();
+  expect(logoutAuthorization).toBe(`Bearer ${LOCAL_SESSION}`);
+  expect(await page.evaluate(() => sessionStorage.getItem('facereco.auth.token'))).toBeNull();
+  expect(await page.evaluate(() => sessionStorage.getItem('facereco.auth.user'))).toBeNull();
+});
+
+test('a wrong teacher password stays on the sign-in form without storing anything', async ({ page }) => {
+  await page.route('**/api/auth/login', (route) => route.fulfill({
+    status: 401,
+    contentType: 'application/json',
+    body: JSON.stringify({ detail: 'Invalid credentials' }),
+  }));
+
+  await page.goto('/');
+  await page.locator('#teacher-email').fill('teacher@example.com');
+  await page.locator('#teacher-password').fill('wrong-password');
+  await page.locator('form button[type="submit"]').click();
+
+  await expect(page.locator('[role="alert"]')).toBeVisible();
+  await expect(page.locator('#teacher-email')).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem('facereco.auth.token'))).toBeNull();
 });
 
 test('keeps sensitive identifiers in JSON request bodies', async ({ page }) => {
@@ -173,6 +261,7 @@ test('loads thumbnails as authenticated blobs and revokes their object URLs', as
   await expect(thumbnail).toHaveAttribute('src', /^blob:/);
   expect(thumbnailAuthorization).toBe(`Bearer ${OPERATOR_TOKEN}`);
 
+  await page.getByRole('button', { name: '메뉴 열기' }).click();
   await page.locator('a[href="/register"]').click();
   await expect.poll(() => page.evaluate(() => window.__revokedObjectUrls.length)).toBeGreaterThan(0);
 });

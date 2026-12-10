@@ -86,7 +86,7 @@ class Settings:
 
     # 토큰 발급 (Supabase password grant)
     supabase_url: str
-    supabase_anon_key: str
+    supabase_publishable_key: str
     login_email: str
     login_password: str
 
@@ -108,7 +108,18 @@ class Settings:
         """명단/학생 조회(Bearer 인증)에 필요한 값이 모두 있는지"""
         return all([
             self.api_base_url, self.org_id, self.supabase_url,
-            self.supabase_anon_key, self.login_email, self.login_password,
+            self.supabase_publishable_key, self.login_email, self.login_password,
+        ])
+
+    @property
+    def teacher_login_ready(self) -> bool:
+        """UI 에서 선생님이 직접 이메일/비밀번호로 로그인하는 데 필요한 값이 있는지
+
+        단말 계정(EDU_LOGIN_*) 없이도 동작합니다. 토큰은 사람이 입력한 자격증명으로
+        발급되고, 조회는 EDU_ORG_ID 조직 범위로 수행됩니다.
+        """
+        return all([
+            self.api_base_url, self.org_id, self.supabase_url, self.supabase_publishable_key,
         ])
 
     @property
@@ -122,7 +133,7 @@ class Settings:
             'EDU_API_BASE_URL': self.api_base_url,
             'EDU_ORG_ID': self.org_id,
             'EDU_SUPABASE_URL': self.supabase_url,
-            'EDU_SUPABASE_ANON_KEY': self.supabase_anon_key,
+            'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY': self.supabase_publishable_key,
             'EDU_LOGIN_EMAIL': self.login_email,
             'EDU_LOGIN_PASSWORD': self.login_password,
             'FACE_CHECKIN_WEBHOOK_SECRET': self.webhook_secret,
@@ -139,7 +150,10 @@ def get_settings() -> Settings:
         api_base_url=_env('EDU_API_BASE_URL').rstrip('/'),
         org_id=_env('EDU_ORG_ID'),
         supabase_url=_env('EDU_SUPABASE_URL').rstrip('/'),
-        supabase_anon_key=_env('EDU_SUPABASE_ANON_KEY'),
+        # 새 publishable 키 우선, 아직 옮기지 않은 단말은 기존 anon 키로 동작
+        supabase_publishable_key=(
+            _env('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY') or _env('EDU_SUPABASE_ANON_KEY')
+        ),
         login_email=_env('EDU_LOGIN_EMAIL'),
         login_password=_env('EDU_LOGIN_PASSWORD'),
         webhook_secret=_env('FACE_CHECKIN_WEBHOOK_SECRET'),

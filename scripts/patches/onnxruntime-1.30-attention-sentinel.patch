@@ -1,0 +1,24 @@
+diff --git a/onnxruntime/contrib_ops/cuda/bert/cutlass_fmha/memory_efficient_attention.h b/onnxruntime/contrib_ops/cuda/bert/cutlass_fmha/memory_efficient_attention.h
+index b560391..7377465 100644
+--- a/onnxruntime/contrib_ops/cuda/bert/cutlass_fmha/memory_efficient_attention.h
++++ b/onnxruntime/contrib_ops/cuda/bert/cutlass_fmha/memory_efficient_attention.h
+@@ -2,6 +2,11 @@
+ // Licensed under the MIT License.
+ #pragma once
+ 
++// Standard ONNX Attention also needs this sentinel when CUTLASS is disabled.
++namespace onnxruntime::contrib::cuda {
++constexpr float kCutlassSafeMaskFilterValue = -1.0e+30f;
++}
++
+ #if USE_MEMORY_EFFICIENT_ATTENTION
+ 
+ #include <algorithm>
+@@ -20,7 +25,6 @@ constexpr int kEfficientAttentionMaxHeadSize = 1024;
+ // causing s_prime=0 → NaN for fully-masked batches. Cap to prevent this.
+ // -1e+30 is safe: 1e30 × 1.4427 ≈ 1.4e30 << FLT_MAX ≈ 3.4e38, and
+ // exp(-1e30) ≈ 0 (effectively masked). For fp16 lowest()=-65504 > -1e30, no-op.
+-constexpr float kCutlassSafeMaskFilterValue = -1.0e+30f;
+ 
+ struct MemoryEfficientAttentionParams {
+   int32_t sm = 50;
