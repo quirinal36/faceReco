@@ -30,6 +30,7 @@ class RosterCache:
         self._by_student: Dict[str, Dict[str, Any]] = {}
         self._fetched_at: float = 0.0
         self._fetched_for: str = ""
+        self._refreshing = False
         self.last_error: Optional[str] = None
 
     # ---------- 적재 ----------
@@ -75,6 +76,31 @@ class RosterCache:
             self._sheet = sheet
             self._by_student = by_student
             self.last_error = None
+        return True
+
+    def refresh_in_background(self) -> bool:
+        """명단이 오래됐으면 별도 스레드에서 다시 읽고 바로 돌아온다.
+
+        카메라 추론 스레드처럼 네트워크를 기다리면 안 되는 곳에서 쓴다.
+        이미 읽는 중이거나 아직 새것이면 아무것도 하지 않는다.
+        새로 읽기를 시작했으면 True.
+        """
+        today = date.today().isoformat()
+        with self._lock:
+            if self._refreshing or not self._stale(today):
+                return False
+            self._refreshing = True
+
+        def run() -> None:
+            try:
+                self.refresh()
+            except Exception:
+                self.last_error = "roster_fetch_failed"
+            finally:
+                with self._lock:
+                    self._refreshing = False
+
+        threading.Thread(target=run, name="roster-refresh", daemon=True).start()
         return True
 
     def mark_checked_in(self, student_id: str, checked_in_at: str, source: str = "face") -> None:

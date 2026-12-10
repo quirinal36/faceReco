@@ -124,13 +124,13 @@ async function mockUnknownCamera(page, getFaces) {
 
 const UNKNOWN = [{ name: 'Unknown', confidence: null }];
 
-test('asks an unrecognized person to register after 5 misses and opens registration on yes', async ({ page }) => {
+test('asks an unrecognized person to register after 5 seconds and opens registration on yes', async ({ page }) => {
   const polls = await mockUnknownCamera(page, () => UNKNOWN);
   await page.goto('/');
   const panel = page.getByTestId('checkin-panel');
 
   await expect(panel).toHaveAttribute('data-view', 'register', { timeout: 10000 });
-  expect(polls()).toBeGreaterThanOrEqual(5);
+  expect(polls()).toBeGreaterThanOrEqual(15); // 250ms polling for ~5s
   await expect(panel).toContainText('얼굴 인식 등록을 하러 가시겠습니까?');
 
   await panel.getByRole('button', { name: '예' }).click();

@@ -10,8 +10,13 @@ const ROSTER_REFRESH_MS = 10000;
 const PROMPT_HOLD_MS = 6000;
 // 등록 결과를 보여 준 뒤 초기 화면으로 돌아가는 시간
 const RESULT_RESET_MS = 3000;
-// 미등록 얼굴만 보이는 통계 갱신(1초 간격)이 이만큼 이어지면 얼굴 등록을 권한다.
-const UNKNOWN_FACE_ASK_AFTER = 5;
+// 통계(출석 안내 포함) 폴링 간격. 인식 후 안내가 뜨기까지의 지연을 정한다.
+const STATS_POLL_MS = 250;
+// 미등록 얼굴만 이 시간 동안 이어서 보이면 얼굴 등록을 권한다.
+const UNKNOWN_FACE_ASK_AFTER_MS = 5000;
+// 미등록 얼굴이 이 시간 넘게 안 보이면 카메라 앞을 떠난 것으로 본다.
+// 감지가 한두 프레임 끊기는 것만으로 "아니요"가 풀리지 않게 한다.
+const UNKNOWN_FACE_GONE_MS = 1000;
 
 const outcomeStyle = {
   recorded: 'bg-green-100 text-green-700',
@@ -44,37 +49,48 @@ function Dashboard() {
   const [result, setResult] = useState(null);
   // 방금 등록을 마친 사람은 카메라 앞을 떠날 때까지 다시 안내하지 않는다.
   const [dismissedFaceId, setDismissedFaceId] = useState(null);
-  // 인식되지 않는 사람: 연속 미인식 횟수와 등록 권유 상태
+  // 인식되지 않는 사람: 미등록 얼굴이 이어서 보인 시각과 등록 권유 상태
   const navigate = useNavigate();
-  const unknownStreakRef = useRef(0);
+  const unknownSinceRef = useRef(null);
+  const lastUnknownAtRef = useRef(0);
   const [askRegister, setAskRegister] = useState(false);
   // "아니요"를 누르면 그 사람이 카메라 앞을 떠날 때까지 다시 묻지 않는다.
   const registerDeclinedRef = useRef(false);
 
   const trackUnknownFaces = useCallback((faces) => {
+    const now = Date.now();
     const hasUnknown = faces.some((face) => face.name === 'Unknown');
     const hasKnown = faces.some((face) => face.name !== 'Unknown');
-    if (!hasUnknown || hasKnown) {
-      unknownStreakRef.current = 0;
-      if (!hasUnknown) registerDeclinedRef.current = false;
+    if (hasKnown) {
+      // 인식된 사람이 있으면 출석 안내가 우선이다.
+      unknownSinceRef.current = null;
       setAskRegister(false);
       return;
     }
-    unknownStreakRef.current += 1;
-    if (unknownStreakRef.current >= UNKNOWN_FACE_ASK_AFTER && !registerDeclinedRef.current) {
+    if (!hasUnknown) {
+      if (now - lastUnknownAtRef.current >= UNKNOWN_FACE_GONE_MS) {
+        unknownSinceRef.current = null;
+        registerDeclinedRef.current = false;
+        setAskRegister(false);
+      }
+      return;
+    }
+    lastUnknownAtRef.current = now;
+    if (unknownSinceRef.current === null) unknownSinceRef.current = now;
+    if (now - unknownSinceRef.current >= UNKNOWN_FACE_ASK_AFTER_MS && !registerDeclinedRef.current) {
       setAskRegister(true);
     }
   }, []);
 
   const handleRegisterYes = () => {
     setAskRegister(false);
-    unknownStreakRef.current = 0;
+    unknownSinceRef.current = null;
     navigate('/register');
   };
 
   const handleRegisterNo = () => {
     setAskRegister(false);
-    unknownStreakRef.current = 0;
+    unknownSinceRef.current = null;
     registerDeclinedRef.current = true;
   };
 
@@ -197,7 +213,8 @@ function Dashboard() {
 
   // 실시간 통계 업데이트
   useEffect(() => {
-    let intervalId = null;
+    let timeoutId = null;
+    let cancelled = false;
 
     const fetchStats = async () => {
       try {
@@ -226,19 +243,19 @@ function Dashboard() {
       }
     };
 
-    // 스트리밍 중일 때만 통계 업데이트
+    // 스트리밍 중일 때만 통계 업데이트. 응답이 늦어도 요청이 쌓이지 않도록
+    // 이전 응답을 받은 뒤에 다음 요청을 예약한다.
     if (isStreaming && !isDemo) {
-      // 즉시 한 번 실행
-      fetchStats();
-
-      // 1초마다 통계 업데이트
-      intervalId = setInterval(fetchStats, 1000);
+      const poll = async () => {
+        await fetchStats();
+        if (!cancelled) timeoutId = setTimeout(poll, STATS_POLL_MS);
+      };
+      poll();
     }
 
     return () => {
-      if (intervalId) {
-        clearInterval(intervalId);
-      }
+      cancelled = true;
+      if (timeoutId) clearTimeout(timeoutId);
     };
   }, [isDemo, isStreaming, trackPrompt, trackUnknownFaces]);
 
