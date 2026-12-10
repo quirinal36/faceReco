@@ -3,6 +3,17 @@ import { expect, test } from '@playwright/test';
 const OPERATOR_TOKEN = 'synthetic-security-operator-token-00000000';
 const DEVICE_TOKEN = 'synthetic-security-device-token-0000000000';
 
+// Any /api/** call a test does not mock must never reach a real backend on
+// :8000: it would answer 401 to the synthetic tokens and clear the session.
+// Registered first, so per-test page.route mocks take precedence.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/**', (route) => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ detail: 'Unmocked in test' }),
+  }));
+});
+
 async function installSession(page, token, role) {
   await page.addInitScript(({ storedToken, storedRole }) => {
     sessionStorage.setItem('facereco.auth.token', storedToken);
