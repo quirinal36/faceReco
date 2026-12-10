@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -305,6 +306,69 @@ def test_roster_cache_dedupes_students_and_marks_local_checkins():
     assert cache.summary()["checkedInCount"] == 1 and cache.summary()["notYetCount"] == 0
 
 
+class SlowRosterClient(FakeRosterClient):
+    """A roster fetch that blocks until the test releases it."""
+
+    def __init__(self, sheet):
+        super().__init__(sheet)
+        self.release = threading.Event()
+
+    def get_today_attendance(self, target_date=None):
+        self.calls += 1
+        assert self.release.wait(5)
+        return self.sheet
+
+
+ROSTER_SHEET = {"expectedCount": 1, "checkedInCount": 1, "notYetCount": 0, "rows": [
+    {"studentId": "stu-1", "name": "A", "checkedInAt": "09:00:00"},
+], "extras": []}
+
+
+def wait_until(predicate, timeout=2.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+def test_background_roster_refresh_returns_at_once_and_runs_one_fetch():
+    slow = SlowRosterClient(ROSTER_SHEET)
+    cache = RosterCache(make_settings(), client_factory=lambda: slow)
+
+    started = time.monotonic()
+    assert cache.refresh_in_background() is True
+    assert cache.refresh_in_background() is False  # already in flight
+    assert time.monotonic() - started < 0.5
+    assert not cache.is_checked_in("stu-1")
+
+    slow.release.set()
+    assert wait_until(lambda: cache.is_checked_in("stu-1"))
+    assert wait_until(lambda: not cache._refreshing)
+    assert slow.calls == 1
+    assert cache.refresh_in_background() is False  # fresh within the interval
+
+
+def test_background_roster_refresh_failure_keeps_previous_roster():
+    class FailingClient(FakeRosterClient):
+        def get_today_attendance(self, target_date=None):
+            self.calls += 1
+            raise EduApiError("down")
+
+    client = FakeRosterClient(ROSTER_SHEET)
+    cache = RosterCache(make_settings(), client_factory=lambda: client)
+    assert cache.refresh() is True
+
+    failing = FailingClient(ROSTER_SHEET)
+    cache._client_factory = lambda: failing
+    cache._fetched_at = 0.0  # stale
+    assert cache.refresh_in_background() is True
+    assert wait_until(lambda: not cache._refreshing)
+    assert failing.calls == 1 and cache.last_error == "roster_fetch_failed"
+    assert cache.is_checked_in("stu-1")
+
+
 @pytest.fixture
 def checkin_env(monkeypatch):
     routes = importlib.import_module("api.routes")
@@ -507,3 +571,21 @@ def test_publishable_key_preferred_over_legacy_anon_key(monkeypatch, publishable
     monkeypatch.setenv("EDU_SUPABASE_ANON_KEY", legacy)
     # __wrapped__ bypasses the process-wide settings cache.
     assert config.get_settings.__wrapped__().supabase_publishable_key == expected
+
+
+def test_nominating_a_student_does_not_wait_for_a_stale_roster(confirm_env, monkeypatch):
+    routes, _fake, _submitted, _cache = confirm_env
+    roster_module = importlib.import_module("services.roster")
+    slow = SlowRosterClient({"expectedCount": 1, "checkedInCount": 0, "notYetCount": 1, "rows": [
+        {"studentId": "stu-1", "name": "김준희", "checkedInAt": None},
+    ], "extras": []})
+    monkeypatch.setattr(roster_module, "_cache",
+                        RosterCache(make_settings(), client_factory=lambda: slow))
+    try:
+        started = time.monotonic()
+        routes._note_checkin_candidate("face-mapped", "김준희", 0.9)
+        assert time.monotonic() - started < 0.5
+        assert routes._visible_checkin_prompt().status == "ready"
+        assert wait_until(lambda: slow.calls == 1)  # fetch runs in the background
+    finally:
+        slow.release.set()

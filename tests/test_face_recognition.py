@@ -62,13 +62,14 @@ class TestFaceRecognizer:
         """다른 임베딩 유사도 테스트"""
         from backend.models.face_recognition import FaceRecognizer
 
-        # 두 개의 다른 임베딩
-        embedding1 = np.random.randn(512)
-        embedding2 = np.random.randn(512)
+        # 두 개의 다른 임베딩 (시드 고정: 테스트 실행 순서와 무관하게 같은 값)
+        rng = np.random.default_rng(0)
+        embedding1 = rng.standard_normal(512)
+        embedding2 = rng.standard_normal(512)
 
-        # 다른 임베딩의 유사도는 1.0보다 작아야 함
+        # 코사인 유사도는 -1.0~1.0 이고, 서로 다른 임베딩은 1.0보다 작아야 함
         similarity = FaceRecognizer.compute_similarity(embedding1, embedding2)
-        assert 0.0 <= similarity <= 1.0
+        assert -1.0 <= similarity <= 1.0
         assert similarity < 0.99
 
     def test_compute_similarity_euclidean(self):

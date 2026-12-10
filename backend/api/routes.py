@@ -1239,8 +1239,10 @@ def _note_checkin_candidate(face_id: str, name: str, confidence: float) -> None:
                     _today_teacher_cache.add(face_id)
                 _teacher_db_checked.add(face_id)
         elif metadata.get("student_id"):
-            # 주기가 지났을 때만 실제로 다시 읽는다. 다른 경로로 이미 등원한 학생을 걸러낸다.
-            get_roster_cache().refresh()
+            # 주기가 지났을 때만 다시 읽는다. 다른 경로로 이미 등원한 학생을 걸러낸다.
+            # 추론 스레드에서 불리므로 네트워크를 기다리지 않는다. 확인 버튼을
+            # 누를 때는 _record_attendance_if_needed 가 동기로 다시 확인한다.
+            get_roster_cache().refresh_in_background()
         else:
             _warn_unmapped_face(face_id, name)
     except Exception:
